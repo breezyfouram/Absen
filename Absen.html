@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Absensi Hadir - Breezy Four A.M.</title>
+  <style>
+    body { background-color: #0b0b0b; color: #d4af37; font-family: 'Segoe UI', sans-serif; margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .wrapper { width: 100%; max-width: 500px; background: #111; border: 2px solid transparent; border-image: linear-gradient(135deg, #bf953f, #fcf6ba) 1; padding: 30px; text-align: center; }
+    h2 { color: #d4af37; text-transform: uppercase; margin-bottom: 20px; }
+    input { width: 100%; padding: 12px; background: #1a1a1a; border: 1px solid #bf953f; color: #fff; font-size: 16px; margin-bottom: 15px; box-sizing: border-box; text-align: center;}
+    .btn { font-weight: bold; border: none; padding: 15px; width: 100%; cursor: pointer; text-transform: uppercase; margin-bottom: 15px; }
+    .btn-hadir { background: #39ff14; color: #000; display: none; }
+    .btn-disabled { background: #444 !important; color: #aaa !important; cursor: not-allowed; }
+    
+    #result { background: #1a1a1a; padding: 15px; border: 1px solid #333; display: none; margin-bottom: 15px; display: flex; align-items: center; justify-content: space-between; text-align: left; }
+    .res-text { flex: 1; padding-right: 15px; }
+    .res-text p { margin: 5px 0; color: #d4af37; font-size: 14px; text-transform: uppercase; }
+    .res-text strong { display: block; color: #fff; font-size: 18px; text-transform: none; }
+    .res-foto { width: 100px; height: 100px; object-fit: cover; border: 2px solid #d4af37; border-radius: 8px; }
+  </style>
+  <script>
+    // ANTI INSPECT ELEMENT
+    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.onkeydown = e => { if(e.keyCode == 123 || (e.ctrlKey && e.shiftKey && (e.keyCode == 73 || e.keyCode == 67 || e.keyCode == 74)) || (e.ctrlKey && e.keyCode == 85)) return false; };
+  </script>
+</head>
+<body>
+
+<div class="wrapper">
+  <h2>Absensi Interview</h2>
+  <span id="loadingInfo" style="color:#888; font-size:12px; display:block; margin-bottom:10px;">Menghubungkan ke database...</span>
+  
+  <!-- Minimal instruksi diubah jadi minimal 9 angka -->
+  <input type="number" id="inputWa" placeholder="Ketik Min. 9 Angka WA (Misal: 081234567...)" oninput="autoCari()">
+
+  <div id="result">
+    <div class="res-text">
+      <p>Nama<strong id="resNama"></strong></p>
+      <p>Posisi<strong id="resPosisi"></strong></p>
+    </div>
+    <img id="resFoto" class="res-foto" src="" onerror="this.src='https://via.placeholder.com/100/111/d4af37?text=Foto'">
+  </div>
+  
+  <button class="btn btn-hadir" id="btnHadir" onclick="catatHadir()">KLIK UNTUK ABSEN HADIR</button>
+</div>
+
+<script>
+  // GANTI LINK INI DENGAN DEPLOYMENT APP SCRIPT ANDA JIKA MEMBUAT BARU
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbztkS9fggZfXk9mkFXl4hjYqdygTA90QEMz3U0YDTulbfNuTm7iCQjmP-kMjtSuLh9O/exec"; 
+  let dbData = []; let currKandidat = null;
+
+  function fetchData() {
+    fetch(SCRIPT_URL + "?action=getData").then(r => r.json()).then(res => {
+      dbData = res.data;
+      document.getElementById("loadingInfo").innerText = "Sistem Siap. Silakan ketik nomor.";
+      autoCari(); 
+      setTimeout(fetchData, 2000); // Dipercepat 2 Detik Realtime
+    }).catch(e => setTimeout(fetchData, 3000));
+  }
+  fetchData(); 
+
+  function getGdriveImgUrl(url) {
+    if(!url) return '';
+    let match = url.match(/id=([a-zA-Z0-9_-]+)/) || url.match(/d\/([a-zA-Z0-9_-]+)/);
+    // UPDATE FIX FOTO
+    return match ? "https://lh3.googleusercontent.com/d/" + match[1] : url;
+  }
+
+  function autoCari() {
+    let input = document.getElementById("inputWa").value.replace(/\D/g, '');
+    
+    // UPDATE: MINIMAL 9 ANGKA
+    if(input.length < 9) {
+      document.getElementById("result").style.display = "none";
+      document.getElementById("btnHadir").style.display = "none";
+      return; 
+    }
+    
+    if(input.startsWith('0')) input = '62' + input.slice(1);
+
+    currKandidat = dbData.find(r => {
+      let dbWa = r.wa.toString().replace(/\D/g, '');
+      if(dbWa.startsWith('0')) dbWa = '62' + dbWa.slice(1);
+      return dbWa.includes(input); // Mencari dengan presisi dr 9 angka
+    });
+
+    if(currKandidat) {
+      document.getElementById("result").style.display = "flex";
+      document.getElementById("resNama").innerText = currKandidat.nama;
+      document.getElementById("resPosisi").innerText = currKandidat.posisi;
+      document.getElementById("resFoto").src = getGdriveImgUrl(currKandidat.foto);
+      
+      let btn = document.getElementById("btnHadir");
+      btn.style.display = "block";
+      btn.classList.remove("btn-disabled");
+
+      // CEK APAKAH SUDAH HADIR DI DATABASE
+      if(currKandidat.kehadiran.includes("Hadir")) {
+        btn.innerText = `SUDAH MELAKUKAN ABSEN`; // Hanya bertuliskan ini setelah sukses 1 klik
+        btn.classList.add("btn-disabled");
+        btn.onclick = null; 
+      } else {
+        btn.innerText = "KLIK UNTUK ABSEN HADIR SEKARANG";
+        btn.onclick = catatHadir;
+      }
+    } else {
+      // Hilangkan box jika input tidak sesuai dengan siapapun di database
+      document.getElementById("result").style.display = "none";
+      document.getElementById("btnHadir").style.display = "none";
+    }
+  }
+
+  function catatHadir() {
+    let btn = document.getElementById("btnHadir");
+    if(btn.classList.contains("btn-disabled")) return;
+    
+    btn.innerText = "MEMPROSES...";
+    // Penambahan pencatatan detail format Jam:Menit:Detik
+    let waktuSekarang = new Date().toLocaleTimeString('id-ID', { hour12: false }); 
+    
+    fetch(SCRIPT_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'absen', rowNum: currKandidat.row_num, waktu: waktuSekarang })
+    }).then(r => r.json()).then(res => {
+      alert("Absensi Berhasil pada jam " + waktuSekarang);
+      
+      // Update state tombol otomatis jadi Disabled
+      btn.innerText = `SUDAH MELAKUKAN ABSEN`;
+      btn.classList.add("btn-disabled");
+      btn.onclick = null; 
+      
+      // Refresh DB cepat
+      fetchData();
+    });
+  }
+</script>
+</body>
+</html>
